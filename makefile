@@ -1,4 +1,4 @@
-.PHONY: setup venv install install-browsers install-ocr run-app run-bot find-xpaths clean help
+.PHONY: setup venv install install-browsers run-app run-bot find-xpaths extract-html clean help
 
 # ── Variables ──────────────────────────────────────────────
 PYTHON ?= python3
@@ -21,10 +21,6 @@ install: venv
 install-browsers: install
 	$(VENV_PYTHON) -m playwright install chromium
 
-install-ocr: install
-	$(PIP) install pytesseract pillow
-	@echo "Also install tesseract: sudo apt install tesseract-ocr"
-
 # ── Run ────────────────────────────────────────────────────
 run-app:
 	$(VENV_PYTHON) app.py
@@ -34,6 +30,9 @@ run-bot:
 
 find-xpaths:
 	$(VENV_PYTHON) get_xpaths.py
+
+extract-html:
+	$(VENV_PYTHON) extract_html.py
 
 # ── Clean ──────────────────────────────────────────────────
 clean:
@@ -48,6 +47,6 @@ help:
 	@echo "  make venv             Create a virtual environment"
 	@echo "  make install          Install Python dependencies into the venv"
 	@echo "  make install-browsers Install Playwright browsers into the venv"
-	@echo "  make install-ocr      Install captcha solver dependencies into the venv"
+	@echo "  make extract-html     Open a browser and save HTML on each Enter press"
 	@echo "  make clean            Remove Python cache files"
 	@echo ""

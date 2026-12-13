@@ -3,3 +3,8 @@ __pycache__/
 *.png
 *.log
 login_cred.py
+page_data.json
+page_data.json.tmp
+found_xpaths.txt
+found_xpaths.txt.tmp
+html_extracts/
