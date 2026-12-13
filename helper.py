@@ -42,18 +42,18 @@ _CLASS_PATTERN = re.compile(
     re.IGNORECASE,
 )
 CLASS_MEASUREMENT_RANGES = {
-    1: {"height_cm": {"min": 102, "max": 110}, "weight_kg": {"min": 13, "max": 18}},
-    2: {"height_cm": {"min": 111, "max": 120}, "weight_kg": {"min": 19, "max": 22}},
-    3: {"height_cm": {"min": 121, "max": 126}, "weight_kg": {"min": 23, "max": 26}},
-    4: {"height_cm": {"min": 127, "max": 132}, "weight_kg": {"min": 27, "max": 30}},
-    5: {"height_cm": {"min": 133, "max": 138}, "weight_kg": {"min": 31, "max": 34}},
-    6: {"height_cm": {"min": 139, "max": 144}, "weight_kg": {"min": 35, "max": 39}},
-    7: {"height_cm": {"min": 145, "max": 150}, "weight_kg": {"min": 40, "max": 44}},
-    8: {"height_cm": {"min": 151, "max": 155}, "weight_kg": {"min": 45, "max": 48}},
-    9: {"height_cm": {"min": 156, "max": 160}, "weight_kg": {"min": 49, "max": 52}},
-    10: {"height_cm": {"min": 161, "max": 164}, "weight_kg": {"min": 53, "max": 55}},
-    11: {"height_cm": {"min": 165, "max": 168}, "weight_kg": {"min": 56, "max": 58}},
-    12: {"height_cm": {"min": 169, "max": 172}, "weight_kg": {"min": 59, "max": 61}},
+    1: {"height_cm": {"min": 105, "max": 120}, "weight_kg": {"min": 15, "max": 22}},
+    2: {"height_cm": {"min": 110, "max": 126}, "weight_kg": {"min": 16, "max": 25}},
+    3: {"height_cm": {"min": 115, "max": 132}, "weight_kg": {"min": 18, "max": 28}},
+    4: {"height_cm": {"min": 120, "max": 138}, "weight_kg": {"min": 20, "max": 32}},
+    5: {"height_cm": {"min": 125, "max": 144}, "weight_kg": {"min": 22, "max": 36}},
+    6: {"height_cm": {"min": 130, "max": 150}, "weight_kg": {"min": 25, "max": 40}},
+    7: {"height_cm": {"min": 135, "max": 156}, "weight_kg": {"min": 28, "max": 45}},
+    8: {"height_cm": {"min": 140, "max": 163}, "weight_kg": {"min": 32, "max": 50}},
+    9: {"height_cm": {"min": 145, "max": 168}, "weight_kg": {"min": 36, "max": 55}},
+    10: {"height_cm": {"min": 148, "max": 172}, "weight_kg": {"min": 39, "max": 60}},
+    11: {"height_cm": {"min": 150, "max": 175}, "weight_kg": {"min": 42, "max": 63}},
+    12: {"height_cm": {"min": 152, "max": 176}, "weight_kg": {"min": 44, "max": 65}},
 }
 
 
