@@ -1,17 +1,15 @@
 import time
 from playwright.sync_api import sync_playwright
 import helper
+from login_cred import PASSWORD, USERNAME
 
-# user details
-USER = "USERNAME"
-PASS = "PASSWORD"
 
 def login(page):
     print("logging in to progression site...")
-    page.goto("https://sdms.udiseplus.gov.in/p0/v1/login?state-id=110")
+    page.goto("https://auth.udiseplus.gov.in/login")
     
-    helper.wait_and_type(page, "//input[@id='username-field']", USER)
-    helper.wait_and_type(page, "//input[@id='password-field']", PASS)
+    helper.wait_and_type(page, "//input[@id='username']", USERNAME)
+    helper.wait_and_type(page, "//input[@id='password']", PASSWORD)
     
     print("waiting 15 seconds for captcha...")
     time.sleep(15)

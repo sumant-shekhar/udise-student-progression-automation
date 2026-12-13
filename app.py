@@ -3,19 +3,16 @@ import random
 from playwright.sync_api import sync_playwright
 import helper # our helper functions
 import captcha_sol
-
-# settings
-USERNAME = "USERNAME"
-PASSWORD = "PASSWORD"
+from login_cred import PASSWORD, USERNAME
 
 def login(page):
     print("logging in...")
-    page.goto("https://sdms.udiseplus.gov.in/p0/v1/login?state-id=110")
+    page.goto("https://auth.udiseplus.gov.in/login")
     
     # enter username
-    helper.wait_and_type(page, "//input[@id='username-field']", USERNAME)
+    helper.wait_and_type(page, "//input[@id='username']", USERNAME)
     # enter password
-    helper.wait_and_type(page, "//input[@id='password-field']", PASSWORD)
+    helper.wait_and_type(page, "//input[@id='password']", PASSWORD)
     
     # try automatic captcha solve
     # real IDs: image=captchaImage, input=captcha

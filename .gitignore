@@ -2,3 +2,4 @@ __pycache__/
 .venv/
 *.png
 *.log
+login_cred.py
