@@ -291,6 +291,20 @@ def _run_step_with_retry(step_name, step_fn, page):
         if answer == "q":
             return False
 
+
+def _is_unselected(select_locator):
+    val = select_locator.input_value().strip().lower()
+    return not val or val in {"0", "null", "undefined"} or val.endswith(": null") or val.endswith(": ''")
+
+
+def _radio_group_unset(page, base_name):
+    yes_radio = page.locator(f"#{base_name}Y").first
+    no_radio = page.locator(f"#{base_name}N").first
+    yes_checked = yes_radio.count() > 0 and yes_radio.is_checked()
+    no_checked = no_radio.count() > 0 and no_radio.is_checked()
+    return not yes_checked and not no_checked
+
+
 def update_general_profile(page):
     print("doing step 1: general profile")
     try:
@@ -310,11 +324,11 @@ def update_general_profile(page):
         if pincode.count() and pincode.is_visible() and not pincode.input_value().strip():
             pincode.fill("842004")
 
-        # 3. Mother tongue ng-select dropdown -> pick "42-Hindi"
+        # 3. Mother tongue ng-select dropdown (if blank/placeholder -> pick "42-Hindi")
         mother_tongue_select = page.locator("app-general-info-edit-new-ac ng-select").first
         if mother_tongue_select.count() and mother_tongue_select.is_visible():
-            current_mt = " ".join(mother_tongue_select.inner_text().split())
-            if "42-Hindi" not in current_mt:
+            has_selected_value = mother_tongue_select.locator(".ng-value-label").count() > 0
+            if not has_selected_value:
                 mt_input = mother_tongue_select.locator("input[role='combobox'], input").first
                 mt_input.click()
                 mt_input.fill("42-Hindi")
@@ -324,58 +338,59 @@ def update_general_profile(page):
 
         # 4. Category dropdown -> if not selected, select "4 - OBC"
         category = page.locator("#category").first
-        if category.count() and category.is_visible():
-            current_cat = category.input_value().strip()
-            if not current_cat or current_cat in {"0", "null", ""}:
-                selected_cat = False
-                for option in category.locator("option").all():
-                    if not option.is_enabled():
-                        continue
-                    text = " ".join(option.inner_text().split()).lower()
-                    val = option.get_attribute("value")
-                    if val and "obc" in text:
-                        category.select_option(val)
-                        selected_cat = True
-                        break
-                if not selected_cat:
-                    category.select_option(index=4)
+        if category.count() and category.is_visible() and _is_unselected(category):
+            selected_cat = False
+            for option in category.locator("option").all():
+                if not option.is_enabled():
+                    continue
+                text = " ".join(option.inner_text().split()).lower()
+                val = option.get_attribute("value")
+                if val and "obc" in text:
+                    category.select_option(val)
+                    selected_cat = True
+                    break
+            if not selected_cat:
+                category.select_option(index=4)
 
         # 5. Minority group dropdown -> if not selected, select "7-NA"
         minority = page.locator("#minorityGroup").first
-        if minority.count() and minority.is_visible():
-            current_min = minority.input_value().strip()
-            if not current_min or current_min in {"0", "null", ""}:
-                selected_min = False
-                for option in minority.locator("option").all():
-                    if not option.is_enabled():
-                        continue
-                    text = " ".join(option.inner_text().split()).lower()
-                    val = option.get_attribute("value")
-                    if val and ("7-na" in text or "na" == text or "not applicable" in text):
-                        minority.select_option(val)
-                        selected_min = True
-                        break
-                if not selected_min:
-                    minority.select_option(index=7)
+        if minority.count() and minority.is_visible() and _is_unselected(minority):
+            selected_min = False
+            for option in minority.locator("option").all():
+                if not option.is_enabled():
+                    continue
+                text = " ".join(option.inner_text().split()).lower()
+                val = option.get_attribute("value")
+                if val and ("7-na" in text or "na" == text or "not applicable" in text):
+                    minority.select_option(val)
+                    selected_min = True
+                    break
+            if not selected_min:
+                minority.select_option(index=7)
 
-        # 6. Radios: Indian National -> Yes ("natIndY"), BPL -> No ("isBPLN"), EWS -> No ("ewsN"), OOSC -> No ("ooscN")
-        for radio_id in ("natIndY", "isBPLN", "ewsN", "ooscN"):
-            radio = page.locator(f"#{radio_id}").first
-            label = page.locator(f"label[for='{radio_id}']").first
-            if radio.count() and label.count() and label.is_visible() and not radio.is_checked():
-                label.click()
+        # 6. Radios (only if neither Yes nor No is already selected)
+        radio_targets = (
+            ("natInd", "natIndY"),
+            ("isBPL", "isBPLN"),
+            ("ews", "ewsN"),
+            ("oosc", "ooscN"),
+        )
+        for base_name, target_id in radio_targets:
+            if _radio_group_unset(page, base_name):
+                label = page.locator(f"label[for='{target_id}']").first
+                if label.count() and label.is_visible():
+                    label.click()
 
         # 7. Blood group -> if not selected, select "9" ("Under Investigation - Result will be updated soon")
         blood_group = page.locator("#bloodGroup").first
-        if blood_group.count() and blood_group.is_visible():
-            current_bg = blood_group.input_value().strip()
-            if not current_bg:
-                blood_group.select_option("9")
+        if blood_group.count() and blood_group.is_visible() and _is_unselected(blood_group):
+            blood_group.select_option("9")
 
         return _save_section(page, "General profile")
     except (PlaywrightError, ValueError) as e:
         print("error in step 1:", e)
         return False
+
 
 def update_enrolment_profile(page):
     print("doing step 2: enrolment profile")
@@ -389,19 +404,19 @@ def update_enrolment_profile(page):
             admission.fill(str(admission_number))
 
         medium = page.locator("#medium").first
-        if medium.count() and medium.is_visible():
+        if medium.count() and medium.is_visible() and _is_unselected(medium):
             medium.select_option("4")
 
         status = page.locator("#stuStatusPY").first
-        if status.count() and status.is_visible():
+        if status.count() and status.is_visible() and _is_unselected(status):
             status.select_option("1")
 
         exam_result = page.locator("#examResultPy").first
-        if exam_result.count() and exam_result.is_visible():
+        if exam_result.count() and exam_result.is_visible() and _is_unselected(exam_result):
             exam_result.select_option("1")
 
         language_group = page.locator("#languageGroup").first
-        if language_group.count() and language_group.is_visible():
+        if language_group.count() and language_group.is_visible() and _is_unselected(language_group):
             selected_language_group = False
             for option in language_group.locator("option").all():
                 if not option.is_enabled():
@@ -416,7 +431,7 @@ def update_enrolment_profile(page):
             if not selected_language_group:
                 print("English/Hindi language group was not available; select it manually.")
 
-        # Mandatory/General Subjects -> select ALL checkboxes available for the student's class
+        # Mandatory/General Subjects -> only select ALL if none are selected yet
         component = "ng-multiselect-dropdown[formcontrolname='manadatorySubject']"
         subject_dropdown = page.locator(f"{component} .dropdown-btn >> visible=true").first
         try:
@@ -436,23 +451,28 @@ def update_enrolment_profile(page):
 
         subject_items = mandatory_subjects.locator("ul.item2 li.multiselect-item-checkbox")
         subject_items.first.wait_for(state="visible", timeout=5000)
+        all_subject_items = subject_items.all()
 
-        selected_subjects = []
-        for item in subject_items.all():
-            subject_name = item.locator("div").inner_text().strip()
-            checkbox = item.locator("input[type='checkbox']")
-            if not checkbox.is_checked():
-                item.locator("div").click()  # the native checkbox is covered by its label
-                page.wait_for_timeout(300)
-            if not checkbox.is_checked():
-                print(f"Could not select {subject_name}; check the subject dropdown manually.")
-                return False
-            selected_subjects.append(subject_name)
+        already_selected_subjects = [
+            item for item in all_subject_items if item.locator("input[type='checkbox']").is_checked()
+        ]
+        if not already_selected_subjects:
+            selected_subjects = []
+            for item in all_subject_items:
+                subject_name = item.locator("div").inner_text().strip()
+                checkbox = item.locator("input[type='checkbox']")
+                if not checkbox.is_checked():
+                    item.locator("div").click()
+                    page.wait_for_timeout(300)
+                if not checkbox.is_checked():
+                    print(f"Could not select {subject_name}; check the subject dropdown manually.")
+                    return False
+                selected_subjects.append(subject_name)
+            print(f"Selected mandatory subjects: {', '.join(selected_subjects)}")
 
-        print(f"Selected mandatory subjects: {', '.join(selected_subjects)}")
         subject_dropdown.click()  # close the list so it does not cover other fields
 
-        # Co-Curricular Subjects -> pick 1 random option from the dropdown (e.g., MUSIC or DANCE)
+        # Co-Curricular Subjects -> only pick 1 random option if none are selected yet
         co_component = "ng-multiselect-dropdown[formcontrolname='coCurricularSubject']"
         co_dropdown = page.locator(f"{co_component} .dropdown-btn >> visible=true").first
         if co_dropdown.count():
@@ -488,14 +508,19 @@ def update_enrolment_profile(page):
             previous_class = -1 if current_class == 1 else current_class - 1
 
         class_previous_year = page.locator("#classPY").first
-        if previous_class is not None and class_previous_year.count() and class_previous_year.is_visible():
+        if (
+            previous_class is not None
+            and class_previous_year.count()
+            and class_previous_year.is_visible()
+            and _is_unselected(class_previous_year)
+        ):
             class_previous_year.select_option(str(previous_class))
         elif previous_class is None:
             print("Could not detect the student's current class; select the previous class manually.")
 
         print(
-            f"Enrolment values set: class={current_class}, admission={admission_number}, medium=4-Hindi, "
-            f"status=1, previous class={previous_class if previous_class is not None else 'manual'}"
+            f"Enrolment values checked: class={current_class}, admission={admission_number}, "
+            f"previous class={previous_class if previous_class is not None else 'manual'}"
         )
         for name, low, high in (("examMarksPy", 60, 95), ("attendancePy", 200, 220)):
             box = page.locator(f"input[formcontrolname='{name}']").first
@@ -509,11 +534,16 @@ def update_enrolment_profile(page):
 
 
 def fill_random_measurements(page) -> bool:
-    """Always fill random height and weight from the student's class range."""
+    """Fill random height and weight from the student's class range only if blank."""
     height = page.locator("#height >> visible=true").first
     weight = page.locator("#weight >> visible=true").first
     height.wait_for(timeout=15000)
     weight.wait_for(timeout=15000)
+
+    height_blank = not height.input_value().strip()
+    weight_blank = not weight.input_value().strip()
+    if not height_blank and not weight_blank:
+        return True
 
     ranges = helper.CLASS_MEASUREMENT_RANGES
     student_class = helper.detect_student_class(page)
@@ -526,13 +556,16 @@ def fill_random_measurements(page) -> bool:
     low_h, high_h = ranges[student_class]["height_cm"].values()
     low_w, high_w = ranges[student_class]["weight_kg"].values()
 
-    new_height = random.randint(low_h, high_h)
-    new_weight = random.randint(low_w, high_w)
+    if height_blank:
+        new_height = random.randint(low_h, high_h)
+        height.fill(str(new_height))
+        print(f"Class {student_class}: height={new_height}")
 
-    height.fill(str(new_height))
-    weight.fill(str(new_weight))
+    if weight_blank:
+        new_weight = random.randint(low_w, high_w)
+        weight.fill(str(new_weight))
+        print(f"Class {student_class}: weight={new_weight}")
 
-    print(f"Class {student_class}: height={new_height}, weight={new_weight}")
     return True
 
 
@@ -557,18 +590,33 @@ def update_facility_profile(page):
         if not fill_random_measurements(page):
             return False
 
-        facility_options = (
-            ("facProvY", "Facilities provided: Yes"),
-            ("textbook", "Free Text Book"),
-            ("uniforms", "Free Uniforms"),
-            ("olympdsNlcN", "Competitions/Olympiads: No"),
-            ("nccN", "NCC: No"),
-            ("nssN", "NSS: No"),
-            ("scoutsN", "Scouts: No"),
-        )
-        for control_id, description in facility_options:
-            if not _select_facility_option(page, control_id, description):
+        # Facilities provided radio pair -> only set if neither Yes nor No is selected
+        if _radio_group_unset(page, "facProv"):
+            if not _select_facility_option(page, "facProvY", "Facilities provided: Yes"):
                 return False
+
+        # Checkboxes (only set if #facProvY is checked and neither textbook nor uniforms is already checked)
+        fac_yes = page.locator("#facProvY").first
+        if fac_yes.count() and fac_yes.is_checked():
+            tb = page.locator("#textbook").first
+            uni = page.locator("#uniforms").first
+            already_has_facility = (tb.count() and tb.is_checked()) or (uni.count() and uni.is_checked())
+            if not already_has_facility:
+                for control_id, description in (("textbook", "Free Text Book"), ("uniforms", "Free Uniforms")):
+                    if not _select_facility_option(page, control_id, description):
+                        return False
+
+        # Yes/No radio pairs -> only select No if neither Yes nor No is already selected
+        facility_radio_pairs = (
+            ("olympdsNlc", "olympdsNlcN", "Competitions/Olympiads: No"),
+            ("ncc", "nccN", "NCC: No"),
+            ("nss", "nssN", "NSS: No"),
+            ("scouts", "scoutsN", "Scouts: No"),
+        )
+        for base_name, control_id, description in facility_radio_pairs:
+            if _radio_group_unset(page, base_name):
+                if not _select_facility_option(page, control_id, description):
+                    return False
 
         dropdown_options = (
             ("schoolDistance", "2", "Distance from school"),
@@ -579,10 +627,11 @@ def update_facility_profile(page):
             if not dropdown.count() or not dropdown.is_visible() or not dropdown.is_enabled():
                 print(f"Could not find an enabled {description} dropdown in the Facility profile.")
                 return False
-            dropdown.select_option(value)
-            if dropdown.input_value() != value:
-                print(f"Could not select value {value} for {description}.")
-                return False
+            if _is_unselected(dropdown):
+                dropdown.select_option(value)
+                if dropdown.input_value() != value:
+                    print(f"Could not select value {value} for {description}.")
+                    return False
 
         return _save_section(page, "Facility profile")
     except (PlaywrightError, ValueError) as e:
