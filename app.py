@@ -291,7 +291,6 @@ def _run_step_with_retry(step_name, step_fn, page):
         if answer == "q":
             return False
 
-
 def update_general_profile(page):
     print("doing step 1: general profile")
     try:
@@ -301,15 +300,88 @@ def update_general_profile(page):
             if not phone_value or phone_value in {"9999999991", "9999999999"}:
                 print("Phone number is blank or a placeholder; enter a real number manually if required.")
 
+        # 1. Address (if empty -> "BHIKHANPUR KOTHI MUZAFFARPUR")
+        address = page.locator("#address").first
+        if address.count() and address.is_visible() and not address.input_value().strip():
+            address.fill("BHIKHANPUR KOTHI MUZAFFARPUR")
+
+        # 2. Pincode (if empty -> "842004")
+        pincode = page.locator("#pincodeField").first
+        if pincode.count() and pincode.is_visible() and not pincode.input_value().strip():
+            pincode.fill("842004")
+
+        # 3. Mother tongue ng-select dropdown -> pick "42-Hindi"
+        mother_tongue_select = page.locator("app-general-info-edit-new-ac ng-select").first
+        if mother_tongue_select.count() and mother_tongue_select.is_visible():
+            current_mt = " ".join(mother_tongue_select.inner_text().split())
+            if "42-Hindi" not in current_mt:
+                mt_input = mother_tongue_select.locator("input[role='combobox'], input").first
+                mt_input.click()
+                mt_input.fill("42-Hindi")
+                mt_option = page.locator(".ng-dropdown-panel .ng-option").filter(has_text="42-Hindi").first
+                mt_option.wait_for(state="visible", timeout=5000)
+                mt_option.click()
+
+        # 4. Category dropdown -> if not selected, select "4 - OBC"
+        category = page.locator("#category").first
+        if category.count() and category.is_visible():
+            current_cat = category.input_value().strip()
+            if not current_cat or current_cat in {"0", "null", ""}:
+                selected_cat = False
+                for option in category.locator("option").all():
+                    if not option.is_enabled():
+                        continue
+                    text = " ".join(option.inner_text().split()).lower()
+                    val = option.get_attribute("value")
+                    if val and "obc" in text:
+                        category.select_option(val)
+                        selected_cat = True
+                        break
+                if not selected_cat:
+                    category.select_option(index=4)
+
+        # 5. Minority group dropdown -> if not selected, select "7-NA"
+        minority = page.locator("#minorityGroup").first
+        if minority.count() and minority.is_visible():
+            current_min = minority.input_value().strip()
+            if not current_min or current_min in {"0", "null", ""}:
+                selected_min = False
+                for option in minority.locator("option").all():
+                    if not option.is_enabled():
+                        continue
+                    text = " ".join(option.inner_text().split()).lower()
+                    val = option.get_attribute("value")
+                    if val and ("7-na" in text or "na" == text or "not applicable" in text):
+                        minority.select_option(val)
+                        selected_min = True
+                        break
+                if not selected_min:
+                    minority.select_option(index=7)
+
+        # 6. Radios: Indian National -> Yes ("natIndY"), BPL -> No ("isBPLN"), EWS -> No ("ewsN"), OOSC -> No ("ooscN")
+        for radio_id in ("natIndY", "isBPLN", "ewsN", "ooscN"):
+            radio = page.locator(f"#{radio_id}").first
+            label = page.locator(f"label[for='{radio_id}']").first
+            if radio.count() and label.count() and label.is_visible() and not radio.is_checked():
+                label.click()
+
+        # 7. Blood group -> if not selected, select "9" ("Under Investigation - Result will be updated soon")
+        blood_group = page.locator("#bloodGroup").first
+        if blood_group.count() and blood_group.is_visible():
+            current_bg = blood_group.input_value().strip()
+            if not current_bg:
+                blood_group.select_option("9")
+
         return _save_section(page, "General profile")
     except (PlaywrightError, ValueError) as e:
         print("error in step 1:", e)
         return False
 
-
 def update_enrolment_profile(page):
     print("doing step 2: enrolment profile")
     try:
+        current_class = helper.detect_student_class(page)
+
         admission_number = "unchanged"
         admission = page.locator("#admNo").first
         if admission.count() and admission.is_visible() and not admission.input_value().strip():
@@ -344,7 +416,7 @@ def update_enrolment_profile(page):
             if not selected_language_group:
                 print("English/Hindi language group was not available; select it manually.")
 
-        # Match the box inside the component; the outer tag may report no size
+        # Mandatory/General Subjects -> select ALL checkboxes available for the student's class
         component = "ng-multiselect-dropdown[formcontrolname='manadatorySubject']"
         subject_dropdown = page.locator(f"{component} .dropdown-btn >> visible=true").first
         try:
@@ -361,18 +433,56 @@ def update_enrolment_profile(page):
             has=page.locator(".dropdown-btn >> visible=true")
         ).first
         subject_dropdown.click()
-        item = mandatory_subjects.locator("li.multiselect-item-checkbox").filter(has_text="MATHEMATICS").first
-        item.wait_for(state="visible", timeout=5000)
-        mathematics = item.locator("input[type='checkbox']")
-        if not mathematics.is_checked():
-            item.locator("div").click()  # the native checkbox is covered by its label
-            page.wait_for_timeout(500)
-        if not mathematics.is_checked():
-            print("Could not select MATHEMATICS; check the subject dropdown manually.")
-            return False
+
+        subject_items = mandatory_subjects.locator("ul.item2 li.multiselect-item-checkbox")
+        subject_items.first.wait_for(state="visible", timeout=5000)
+
+        selected_subjects = []
+        for item in subject_items.all():
+            subject_name = item.locator("div").inner_text().strip()
+            checkbox = item.locator("input[type='checkbox']")
+            if not checkbox.is_checked():
+                item.locator("div").click()  # the native checkbox is covered by its label
+                page.wait_for_timeout(300)
+            if not checkbox.is_checked():
+                print(f"Could not select {subject_name}; check the subject dropdown manually.")
+                return False
+            selected_subjects.append(subject_name)
+
+        print(f"Selected mandatory subjects: {', '.join(selected_subjects)}")
         subject_dropdown.click()  # close the list so it does not cover other fields
 
-        current_class = helper.detect_student_class(page)
+        # Co-Curricular Subjects -> pick 1 random option from the dropdown (e.g., MUSIC or DANCE)
+        co_component = "ng-multiselect-dropdown[formcontrolname='coCurricularSubject']"
+        co_dropdown = page.locator(f"{co_component} .dropdown-btn >> visible=true").first
+        if co_dropdown.count():
+            co_subjects = page.locator(co_component).filter(
+                has=page.locator(".dropdown-btn >> visible=true")
+            ).first
+            co_dropdown.click()
+            co_items = co_subjects.locator("ul.item2 li.multiselect-item-checkbox")
+            co_items.first.wait_for(state="visible", timeout=5000)
+
+            all_co_items = co_items.all()
+            if not all_co_items:
+                print("No options found in Co-Curricular Subjects dropdown.")
+                return False
+
+            already_checked = [
+                li for li in all_co_items if li.locator("input[type='checkbox']").is_checked()
+            ]
+            if not already_checked:
+                chosen_item = random.choice(all_co_items)
+                chosen_name = chosen_item.locator("div").inner_text().strip()
+                chosen_item.locator("div").click()
+                page.wait_for_timeout(500)
+                if not chosen_item.locator("input[type='checkbox']").is_checked():
+                    print(f"Could not select {chosen_name}; check the Co-Curricular dropdown manually.")
+                    return False
+                print(f"Selected random co-curricular subject: {chosen_name}")
+
+            co_dropdown.click()  # close the list so it does not cover other fields
+
         previous_class = None
         if current_class is not None:
             previous_class = -1 if current_class == 1 else current_class - 1
@@ -384,7 +494,7 @@ def update_enrolment_profile(page):
             print("Could not detect the student's current class; select the previous class manually.")
 
         print(
-            f"Enrolment values set: admission={admission_number}, medium=4-Hindi, "
+            f"Enrolment values set: class={current_class}, admission={admission_number}, medium=4-Hindi, "
             f"status=1, previous class={previous_class if previous_class is not None else 'manual'}"
         )
         for name, low, high in (("examMarksPy", 60, 95), ("attendancePy", 200, 220)):
