@@ -526,3 +526,18 @@ def validate_page_measurements(page, class_number):
     for issue in issues:
         print(f"Measurement review: {issue}")
     return issues
+def get_preview_grid(page, timeout=10000):
+    """Locate and wait for the visible final profile review grid (.gkgrid2)."""
+    selectors = [
+        "app-preview-new-ac #print-section .gkgrid2 >> visible=true",
+        "app-preview-new-ac div.hideForPdf .gkgrid2 >> visible=true",
+        "#print-section .gkgrid2 >> visible=true",
+    ]
+    for selector in selectors:
+        locator = page.locator(selector).first
+        try:
+            locator.wait_for(state="visible", timeout=timeout)
+            return locator
+        except Exception:
+            continue
+    return None

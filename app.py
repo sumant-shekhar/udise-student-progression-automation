@@ -6,6 +6,7 @@ from playwright.sync_api import (
     TimeoutError as PlaywrightTimeoutError,
     sync_playwright,
 )
+import extractor
 import helper  # our helper functions
 from login_cred import PASSWORD, USERNAME
 
@@ -324,15 +325,19 @@ def update_general_profile(page):
         if pincode.count() and pincode.is_visible() and not pincode.input_value().strip():
             pincode.fill("842004")
 
-        # 3. Mother tongue ng-select dropdown (if blank/placeholder -> pick "42-Hindi")
-        mother_tongue_select = page.locator("app-general-info-edit-new-ac ng-select").first
+        # 3. Mother tongue ng-select dropdown (if blank/placeholder -> pick "42-HINDI - Hindi")
+        mother_tongue_select = page.locator("#motherTongue").first
         if mother_tongue_select.count() and mother_tongue_select.is_visible():
             has_selected_value = mother_tongue_select.locator(".ng-value-label").count() > 0
             if not has_selected_value:
-                mt_input = mother_tongue_select.locator("input[role='combobox'], input").first
+                mt_input = mother_tongue_select.locator(".ng-input input").first
                 mt_input.click()
-                mt_input.fill("42-Hindi")
-                mt_option = page.locator(".ng-dropdown-panel .ng-option").filter(has_text="42-Hindi").first
+                mt_input.fill("42")
+                mt_option = (
+                    mother_tongue_select.locator(".ng-dropdown-panel .ng-option")
+                    .filter(has_text="42-HINDI - Hindi")
+                    .first
+                )
                 mt_option.wait_for(state="visible", timeout=5000)
                 mt_option.click()
 
@@ -404,8 +409,12 @@ def update_enrolment_profile(page):
             admission.fill(str(admission_number))
 
         medium = page.locator("#medium").first
-        if medium.count() and medium.is_visible() and _is_unselected(medium):
-            medium.select_option("4")
+        if medium.count() and medium.is_visible() and medium.is_enabled():
+            if medium.input_value().strip() != "4":
+                medium.select_option(value="4")
+            if medium.input_value().strip() != "4":
+                print("Could not select 4-Hindi for Medium of Instruction.")
+                return False
 
         status = page.locator("#stuStatusPY").first
         if status.count() and status.is_visible() and _is_unselected(status):
@@ -431,9 +440,9 @@ def update_enrolment_profile(page):
             if not selected_language_group:
                 print("English/Hindi language group was not available; select it manually.")
 
-        # Mandatory/General Subjects -> only select ALL if none are selected yet
+        # Mandatory/General Subjects -> select every available option.
         component = "ng-multiselect-dropdown[formcontrolname='manadatorySubject']"
-        subject_dropdown = page.locator(f"{component} .dropdown-btn >> visible=true").first
+        subject_dropdown = page.locator(f"{component} .dropdown-btn:visible").first
         try:
             subject_dropdown.wait_for(state="visible", timeout=15000)
         except PlaywrightTimeoutError:
@@ -444,33 +453,36 @@ def update_enrolment_profile(page):
             )
             return False
 
-        mandatory_subjects = page.locator(component).filter(
-            has=page.locator(".dropdown-btn >> visible=true")
-        ).first
-        subject_dropdown.click()
+        mandatory_subjects = subject_dropdown.locator(
+            "xpath=ancestor::ng-multiselect-dropdown"
+        )
+        subject_list = mandatory_subjects.locator(".dropdown-list").first
+        if not subject_list.is_visible():
+            subject_dropdown.click()
 
         subject_items = mandatory_subjects.locator("ul.item2 li.multiselect-item-checkbox")
         subject_items.first.wait_for(state="visible", timeout=5000)
         all_subject_items = subject_items.all()
+        if not all_subject_items:
+            print("No options found in Mandatory/General Subjects dropdown.")
+            return False
 
-        already_selected_subjects = [
-            item for item in all_subject_items if item.locator("input[type='checkbox']").is_checked()
-        ]
-        if not already_selected_subjects:
-            selected_subjects = []
-            for item in all_subject_items:
-                subject_name = item.locator("div").inner_text().strip()
-                checkbox = item.locator("input[type='checkbox']")
-                if not checkbox.is_checked():
-                    item.locator("div").click()
-                    page.wait_for_timeout(300)
-                if not checkbox.is_checked():
-                    print(f"Could not select {subject_name}; check the subject dropdown manually.")
-                    return False
-                selected_subjects.append(subject_name)
-            print(f"Selected mandatory subjects: {', '.join(selected_subjects)}")
+        selected_subject_names = []
+        for item in all_subject_items:
+            checkbox = item.locator("input[type='checkbox']")
+            subject_name = " ".join(item.locator("div").inner_text().split())
+            if not checkbox.is_checked():
+                item.locator("div").click()
+                page.wait_for_timeout(300)
+            if not checkbox.is_checked():
+                print(f"Could not select {subject_name}; check the subject dropdown manually.")
+                return False
+            selected_subject_names.append(subject_name)
 
-        subject_dropdown.click()  # close the list so it does not cover other fields
+        print(f"Selected mandatory subjects: {', '.join(selected_subject_names)}")
+
+        if subject_list.is_visible():
+            subject_dropdown.click()
 
         # Co-Curricular Subjects -> only pick 1 random option if none are selected yet
         co_component = "ng-multiselect-dropdown[formcontrolname='coCurricularSubject']"
@@ -647,6 +659,9 @@ def complete_preview(page):
         if not before_submit.ok:
             return False
 
+        # Extract and save final review page data to JSON & CSV before saving
+        extractor.extract_and_save(page)
+
         save_selectors = [
             "app-preview-new-ac button.btn-save[type='submit']",
             "xpath=/html/body/app-root/app-admin-dashboard/div[2]/div[2]/main/div/div/div/app-edit-student-new-ac/div[8]/div/app-preview-new-ac/form/div/div[3]/div[3]/div/div/button[2]",
@@ -666,8 +681,7 @@ def complete_preview(page):
     except (PlaywrightError, ValueError) as e:
         print("error in step 4:", e)
         return False
-
-
+        
 def start():
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=False)
@@ -712,8 +726,19 @@ def start():
                         break
                     page = next_page
                 else:
-                    print("No Next Student control was found; stopping after the completed student.")
-                    break
+                    print("\n--- Class finished! No 'Next Student' button found. ---")
+                    answer = input(
+                        "Switch to the next class in the browser and open its first student's "
+                        "General Profile, then press Enter to continue (or type 'q' to finish): "
+                    ).strip().lower()
+                    if answer == "q":
+                        break
+
+                    stopped_at = f"student {completed_count+1}, General profile"
+                    next_page = wait_for_first_form(context)
+                    if next_page is None:
+                        break
+                    page = next_page
 
             print(f"Successfully completed {completed_count} students.")
             print(f"Last position: {stopped_at}")
