@@ -1,4 +1,5 @@
 import random
+import time
 from pathlib import Path
 
 from playwright.sync_api import (
@@ -26,6 +27,13 @@ NEXT_SELECTORS = [
     "button:has-text('Next')",
     "xpath=//button[@type='button' and @matsteppernext]",
     "xpath=/html/body/app-root/app-admin-dashboard/div[2]/div[2]/main/div/div/div/app-edit-student-new-ac/div[3]/div/app-general-info-edit-new-ac/div[1]/div/div/div/div/form/div[4]/div/div/div/button[2]",
+]
+NEXT_STUDENT_SELECTORS = [
+    ".swal2-popup button.swal2-cancel.swal2-styled:text-is('Next Student')",
+    ".swal2-popup button.swal2-cancel:has-text('Next Student')",
+    ".swal2-popup button:has-text('Next Student')",
+    "button:has-text('Next Student')",
+    "xpath=//button[normalize-space(.)='Next Student']",
 ]
 RUNTIME_SELECTORS = {}
 ADMISSION_COUNTER_FILE = Path(__file__).resolve().parent / "admission_counter.txt"
@@ -167,6 +175,63 @@ def _click_popup_action(page, action, timeout=5000):
 
     print(f"The popup did not contain an enabled '{action}' button.")
     return "none"
+
+
+def _click_next_student(page, timeout=15000, click_attempts=3):
+    """Wait for and reliably click the 'Next Student' popup button.
+
+    Returns "clicked", "error", or "missing".
+    """
+    deadline = time.monotonic() + (timeout / 1000)
+    clicks = 0
+    error_popup = page.locator(".swal2-popup .swal2-error").filter(visible=True).first
+
+    while time.monotonic() < deadline:
+        try:
+            if error_popup.count():
+                popup = page.locator(".swal2-popup").filter(visible=True).first
+                popup_text = " ".join(popup.inner_text().split()) if popup.count() else ""
+                print(f"Popup error after save: {popup_text}")
+                return "error"
+        except PlaywrightError:
+            pass
+
+        button = None
+        for selector in NEXT_STUDENT_SELECTORS:
+            try:
+                candidate = page.locator(selector).filter(visible=True).first
+                if candidate.count() and candidate.is_enabled():
+                    button = candidate
+                    break
+            except PlaywrightError:
+                continue
+
+        if button is None:
+            try:
+                page.wait_for_timeout(300)
+            except PlaywrightError:
+                return "clicked" if clicks > 0 else "missing"
+            continue
+
+        try:
+            button.scroll_into_view_if_needed(timeout=2000)
+            button.click(timeout=5000)
+            clicks += 1
+            try:
+                button.wait_for(state="hidden", timeout=2000)
+                return "clicked"
+            except PlaywrightTimeoutError:
+                if clicks >= click_attempts or time.monotonic() >= deadline:
+                    return "clicked"
+                print(f"'Next Student' popup is still visible; retrying click ({clicks}/{click_attempts})...")
+        except PlaywrightError as error:
+            print(f"Retrying 'Next Student' click after transient error: {error}")
+            try:
+                page.wait_for_timeout(300)
+            except PlaywrightError:
+                return "clicked" if clicks > 0 else "missing"
+
+    return "clicked" if clicks > 0 else "missing"
 
 
 def _save_section(page, section_name, advance=True):
@@ -714,19 +779,18 @@ def start():
                     break
 
                 completed_count += 1
-                next_student_selectors = [
-                    ".swal2-popup button:has-text('Next Student')",
-                    "button:has-text('Next Student')",
-                    "xpath=//button[normalize-space(.)='Next Student']",
-                ]
-                if helper.click_first_available(page, next_student_selectors, "Next Student", required=False):
+                next_result = _click_next_student(page)
+                if next_result == "clicked":
                     stopped_at = f"student {completed_count+1}, General profile"
                     next_page = wait_for_next_form(context)
                     if next_page is None:
                         break
                     page = next_page
                 else:
-                    print("\n--- Class finished! No 'Next Student' button found. ---")
+                    if next_result == "error":
+                        print("\n--- Site reported an error after saving; stopping before next student. ---")
+                    else:
+                        print("\n--- Class finished! No 'Next Student' button found. ---")
                     answer = input(
                         "Switch to the next class in the browser and open its first student's "
                         "General Profile, then press Enter to continue (or type 'q' to finish): "
