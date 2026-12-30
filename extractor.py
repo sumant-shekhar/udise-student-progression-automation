@@ -8,6 +8,43 @@ import helper
 BASE_DIR = Path(__file__).resolve().parent
 EXPORT_JSON_FILE = BASE_DIR / "students_preview.json"
 EXPORT_CSV_FILE = BASE_DIR / "students_preview.csv"
+HEADER_PILL_KEYS = {
+    "class": "Class",
+    "section": "Section",
+    "academic year": "Academic Year",
+}
+
+
+def extract_student_header(page):
+    """Extract Class, Section, and Academic Year from the top student card."""
+    card = page.locator("app-edit-student-new-ac .card.student-card").filter(visible=True).first
+    if not card.count():
+        return {}
+
+    raw_pills = card.evaluate(
+        """(root) => {
+            const clean = (s) => (s || "").replace(/\\s+/g, " ").trim();
+            const out = {};
+            for (const el of root.querySelectorAll("span.pill-link, span.pill")) {
+                const valueEl = el.querySelector("b");
+                if (!valueEl) continue;
+                const value = clean(valueEl.innerText);
+                const clone = el.cloneNode(true);
+                clone.querySelector("b")?.remove();
+                const label = clean(clone.innerText).replace(/:$/, "").trim().toLowerCase();
+                if (label && value) {
+                    out[label] = value;
+                }
+            }
+            return out;
+        }"""
+    )
+
+    return {
+        output_key: raw_pills[raw_key]
+        for raw_key, output_key in HEADER_PILL_KEYS.items()
+        if raw_pills.get(raw_key)
+    }
 
 
 def extract_preview_data(page):
@@ -45,8 +82,19 @@ def extract_preview_data(page):
         }"""
     )
 
-    flat_record = {}
-    for section_fields in sections.values():
+    header = {}
+    try:
+        header = extract_student_header(page)
+    except PlaywrightError as error:
+        print(f"Could not read student header pills: {error}")
+
+    if header:
+        sections = {"Student Header": header, **sections}
+
+    flat_record = dict(header)
+    for section_name, section_fields in sections.items():
+        if section_name == "Student Header":
+            continue
         flat_record.update(section_fields)
 
     return {"sections": sections, "flat": flat_record}
@@ -117,7 +165,14 @@ def extract_and_save(page):
                 "Student's Name (as Per School record/School Admission Register)",
                 "Unknown",
             )
-            print(f"Extracted & saved {len(record['flat'])} fields for {name}.")
+            student_class = record["flat"].get("Class", "")
+            student_section = record["flat"].get("Section", "")
+            class_label = (
+                f" (Class {student_class}-{student_section})"
+                if student_class and student_section
+                else (f" (Class {student_class})" if student_class else "")
+            )
+            print(f"Extracted & saved {len(record['flat'])} fields for {name}{class_label}.")
             return True
     except PlaywrightError as error:
         print(f"Preview extraction failed: {error}")
