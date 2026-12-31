@@ -8,7 +8,6 @@ from pathlib import Path
 
 from playwright.sync_api import Error as PlaywrightError
 
-
 PROJECT_DIR = Path(__file__).resolve().parent
 PAGE_DATA_PATH = PROJECT_DIR / "page_data.json"
 
@@ -42,18 +41,18 @@ _CLASS_PATTERN = re.compile(
     re.IGNORECASE,
 )
 CLASS_MEASUREMENT_RANGES = {
-    1: {"height_cm": {"min": 105, "max": 120}, "weight_kg": {"min": 15, "max": 22}},
-    2: {"height_cm": {"min": 110, "max": 126}, "weight_kg": {"min": 16, "max": 25}},
-    3: {"height_cm": {"min": 115, "max": 132}, "weight_kg": {"min": 18, "max": 28}},
-    4: {"height_cm": {"min": 120, "max": 138}, "weight_kg": {"min": 20, "max": 32}},
-    5: {"height_cm": {"min": 125, "max": 144}, "weight_kg": {"min": 22, "max": 36}},
-    6: {"height_cm": {"min": 130, "max": 150}, "weight_kg": {"min": 25, "max": 40}},
-    7: {"height_cm": {"min": 135, "max": 156}, "weight_kg": {"min": 28, "max": 45}},
-    8: {"height_cm": {"min": 140, "max": 163}, "weight_kg": {"min": 32, "max": 50}},
-    9: {"height_cm": {"min": 145, "max": 168}, "weight_kg": {"min": 36, "max": 55}},
-    10: {"height_cm": {"min": 148, "max": 172}, "weight_kg": {"min": 39, "max": 60}},
-    11: {"height_cm": {"min": 150, "max": 175}, "weight_kg": {"min": 42, "max": 63}},
-    12: {"height_cm": {"min": 152, "max": 176}, "weight_kg": {"min": 44, "max": 65}},
+    1: {"height_cm": {"min": 85, "max": 126}, "weight_kg": {"min": 11, "max": 30}},
+    2: {"height_cm": {"min": 84, "max": 133}, "weight_kg": {"min": 12, "max": 34}},
+    3: {"height_cm": {"min": 88, "max": 140}, "weight_kg": {"min": 14, "max": 40}},
+    4: {"height_cm": {"min": 89, "max": 146}, "weight_kg": {"min": 15, "max": 46}},
+    5: {"height_cm": {"min": 94, "max": 152}, "weight_kg": {"min": 17, "max": 52}},
+    6: {"height_cm": {"min": 105, "max": 158}, "weight_kg": {"min": 19, "max": 59}},
+    7: {"height_cm": {"min": 114, "max": 164}, "weight_kg": {"min": 20, "max": 67}},
+    8: {"height_cm": {"min": 138, "max": 170}, "weight_kg": {"min": 27, "max": 73}},
+    9: {"height_cm": {"min": 141, "max": 176}, "weight_kg": {"min": 30, "max": 79}},
+    10: {"height_cm": {"min": 143, "max": 180}, "weight_kg": {"min": 33, "max": 84}},
+    11: {"height_cm": {"min": 144, "max": 183}, "weight_kg": {"min": 34, "max": 86}},
+    12: {"height_cm": {"min": 145, "max": 185}, "weight_kg": {"min": 36, "max": 88}},
 }
 
 
@@ -199,8 +198,11 @@ def fill_required_dropdowns(page, value="1", pause_for_manual=False):
 
                 if state["tag"] == "select":
                     matching_option = next(
-                        (option for option in state["options"]
-                         if option["value"] == value and not option["disabled"]),
+                        (
+                            option
+                            for option in state["options"]
+                            if option["value"] == value and not option["disabled"]
+                        ),
                         None,
                     )
                     if matching_option is None:
@@ -209,7 +211,9 @@ def fill_required_dropdowns(page, value="1", pause_for_manual=False):
                     try:
                         locator.select_option(value)
                         changed = True
-                        print(f"Selected required dropdown '{label}' with option value '1'.")
+                        print(
+                            f"Selected required dropdown '{label}' with option value '1'."
+                        )
                     except PlaywrightError:
                         unresolved_fields.append(label)
                     continue
@@ -220,10 +224,9 @@ def fill_required_dropdowns(page, value="1", pause_for_manual=False):
                     selected = False
                     for option_index in range(options.count()):
                         option = options.nth(option_index)
-                        option_value = (
-                            option.get_attribute("value")
-                            or option.get_attribute("data-value")
-                        )
+                        option_value = option.get_attribute(
+                            "value"
+                        ) or option.get_attribute("data-value")
                         if (
                             option_value == value
                             and option.is_visible()
@@ -232,7 +235,9 @@ def fill_required_dropdowns(page, value="1", pause_for_manual=False):
                             option.click()
                             selected = True
                             changed = True
-                            print(f"Selected required dropdown '{label}' with option value '1'.")
+                            print(
+                                f"Selected required dropdown '{label}' with option value '1'."
+                            )
                             break
                     if not selected:
                         locator.press("Escape")
@@ -245,10 +250,14 @@ def fill_required_dropdowns(page, value="1", pause_for_manual=False):
 
     if unresolved and pause_for_manual:
         manual_review = True
-        print("These required dropdowns need manual review (no enabled option with value '1'):")
+        print(
+            "These required dropdowns need manual review (no enabled option with value '1'):"
+        )
         for label in unresolved:
             print(f"- {label}")
-        input("Choose an appropriate option in the browser, then press Enter to recheck...")
+        input(
+            "Choose an appropriate option in the browser, then press Enter to recheck..."
+        )
         unresolved = inspect_controls(try_value=False)
 
     if unresolved:
@@ -288,8 +297,11 @@ def _live_class_control_values(page):
     values = []
     for frame in page.frames:
         try:
-            values.extend(frame.locator("input, select, textarea, [role='combobox']").evaluate_all(
-                """elements => elements.map(element => {
+            values.extend(
+                frame.locator(
+                    "input, select, textarea, [role='combobox']"
+                ).evaluate_all(
+                    """elements => elements.map(element => {
                   const parts = [
                     element.id, element.name, element.getAttribute("formcontrolname"),
                     element.getAttribute("aria-label"), element.getAttribute("placeholder")
@@ -311,7 +323,8 @@ def _live_class_control_values(page):
                     value: "value" in element ? String(element.value || "") : ""
                   };
                 })"""
-            ))
+                )
+            )
         except PlaywrightError:
             continue
     return values
@@ -349,7 +362,11 @@ def _saved_class_field_xpaths(page_data_path):
             )
         )
         xpath = element.get("xpath")
-        if isinstance(xpath, str) and xpath and re.search(r"\b(class|grade)\b", label, re.IGNORECASE):
+        if (
+            isinstance(xpath, str)
+            and xpath
+            and re.search(r"\b(class|grade)\b", label, re.IGNORECASE)
+        ):
             hints.append(xpath)
     return list(dict.fromkeys(hints))
 
@@ -374,14 +391,18 @@ def detect_student_class(page, page_data_path=PAGE_DATA_PATH):
 
     for control in _live_class_control_values(page):
         if re.search(r"\b(class|grade)\b", control["label"], re.IGNORECASE):
-            live_numbers.update(_class_numbers_in_text(
-                f"class {control['value']}" if control["value"] else ""
-            ))
+            live_numbers.update(
+                _class_numbers_in_text(
+                    f"class {control['value']}" if control["value"] else ""
+                )
+            )
 
     if len(live_numbers) == 1:
         return live_numbers.pop()
     if live_numbers:
-        print("More than one class was visible; class-specific range validation was skipped.")
+        print(
+            "More than one class was visible; class-specific range validation was skipped."
+        )
         return None
 
     for xpath in _saved_class_field_xpaths(page_data_path):
@@ -425,7 +446,9 @@ def detect_student_class(page, page_data_path=PAGE_DATA_PATH):
             except PlaywrightError:
                 continue
 
-    print("Could not detect one student class from the live page; range validation was skipped.")
+    print(
+        "Could not detect one student class from the live page; range validation was skipped."
+    )
     return None
 
 
@@ -462,7 +485,9 @@ def generate_demo_measurements(class_number, rng=None):
     random_source = random if rng is None else rng
     bounds = CLASS_MEASUREMENT_RANGES[class_number]
     return {
-        field: random_source.randint(int(bounds[field]["min"]), int(bounds[field]["max"]))
+        field: random_source.randint(
+            int(bounds[field]["min"]), int(bounds[field]["max"])
+        )
         for field in ("height_cm", "weight_kg")
     }
 
@@ -474,7 +499,9 @@ def validate_page_measurements(page, class_number):
     measurements = {}
     for frame in page.frames:
         try:
-            controls = frame.locator("input, select, textarea, [role='spinbutton']").evaluate_all(
+            controls = frame.locator(
+                "input, select, textarea, [role='spinbutton']"
+            ).evaluate_all(
                 """elements => elements.map(element => {
                   const parts = [
                     element.id, element.name, element.getAttribute("formcontrolname"),
@@ -514,7 +541,9 @@ def validate_page_measurements(page, class_number):
             continue
         bounds = CLASS_MEASUREMENT_RANGES[class_number].get(field)
         if not bounds or bounds["min"] is None or bounds["max"] is None:
-            print(f"Class {class_number} {field} range is not configured; validation was skipped.")
+            print(
+                f"Class {class_number} {field} range is not configured; validation was skipped."
+            )
             continue
         if not measurements[field]:
             issues.append(f"{field} is blank; enter the student's actual measurement.")
@@ -526,6 +555,8 @@ def validate_page_measurements(page, class_number):
     for issue in issues:
         print(f"Measurement review: {issue}")
     return issues
+
+
 def get_preview_grid(page, timeout=10000):
     """Locate and wait for the visible final profile review grid (.gkgrid2)."""
     selectors = [
